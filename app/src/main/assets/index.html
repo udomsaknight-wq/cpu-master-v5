@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>CPU Master – Real-Time Device Monitor</title>
+<style>
+:root{
+  --bg:#eef1f5;--card:#ffffff;--tx:#17202e;--mut:#64748b;--ln:#e2e8f0;
+  --cool:#0284c7;--ok:#16a34a;--warm:#d97706;--hot:#dc2626;--hd:#ffffff;
+  --accent-bg:rgba(2,132,199,.12);--danger-bg:rgba(220,38,38,.12);
+  --shadow:0 2px 10px rgba(15,23,42,.05);
+}
+:root[data-theme="dark"]{
+  --bg:#0f141b;--card:#18202c;--tx:#edf2f7;--mut:#8b9bb0;--ln:#263244;
+  --cool:#38bdf8;--ok:#4ade80;--warm:#fbbf24;--hot:#f87171;--hd:#151c26;
+  --accent-bg:rgba(56,189,248,.14);--danger-bg:rgba(248,113,113,.16);
+  --shadow:0 4px 16px rgba(0,0,0,.28);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx)}
+body{
+  font-family:"Noto Sans Thai","Sarabun",system-ui,-apple-system,sans-serif;
+  font-size:15px;line-height:1.5;min-height:100vh;
+  transition:background .2s,color .2s;
+}
+.app{max-width:480px;margin:0 auto;padding:max(14px,env(safe-area-inset-top,0px)) 14px calc(88px + env(safe-area-inset-bottom,0px))}
+.topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.brand{min-width:0}
+.brand h1{font-size:20px;margin:0 0 2px;font-weight:800;display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);display:inline-block;flex-shrink:0;box-shadow:0 0 8px var(--ok);transition:background .3s,box-shadow .3s}
+.dot.warm{background:var(--warm);box-shadow:0 0 8px var(--warm)}
+.dot.hot{background:var(--hot);box-shadow:0 0 10px var(--hot);animation:pulse 1.2s infinite}
+.dot.idle{background:var(--mut);box-shadow:none}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.2)}}
+.sub{color:var(--mut);font-size:12px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-btn{
+  border:1px solid var(--ln);background:var(--card);color:var(--tx);
+  border-radius:12px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;box-shadow:var(--shadow);cursor:pointer;
+}
+.card{
+  background:var(--card);border:1px solid var(--ln);border-radius:16px;
+  padding:14px;margin-bottom:12px;box-shadow:var(--shadow);
+}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}
+.card h2{font-size:13.5px;margin:0 0 10px;font-weight:700;color:var(--mut)}
+.card-head h2{margin:0}
+.hero{display:flex;align-items:center;gap:14px}
+.hero-info{min-width:0;flex:1}
+.big{font-size:32px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.lbl{color:var(--mut);font-size:12.5px}
+.badge{
+  display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;
+  padding:3px 9px;border-radius:999px;margin-top:6px;background:rgba(128,128,128,.12);
+}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--ln)}
+.row:first-of-type{border-top:0;padding-top:2px}
+.row:last-of-type{padding-bottom:2px}
+.row b{text-align:right;word-break:break-word}
+.bar{height:8px;border-radius:999px;background:var(--ln);overflow:hidden;flex:1}
+.bar i{display:block;height:100%;border-radius:999px;transition:width .45s ease,background .35s}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.core{padding:9px 11px;border:1px solid var(--ln);border-radius:12px;background:rgba(128,128,128,.04);min-width:0}
+.core-top{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:6px}
+.core b{font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+.thermo{
+  height:14px;border-radius:999px;
+  background:linear-gradient(90deg,var(--cool),var(--ok),var(--warm),var(--hot));
+  position:relative;margin:10px 0 6px;
+}
+.thermo i{
+  position:absolute;top:-4px;width:7px;height:22px;border-radius:4px;
+  background:var(--tx);border:2px solid var(--card);
+  transition:left .45s ease;transform:translateX(-3.5px);
+}
+.scale{display:flex;justify-content:space-between;color:var(--mut);font-size:11.5px;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{
+  width:100%;border:0;border-radius:14px;padding:13px 16px;font-weight:700;font-size:15.5px;
+  background:var(--cool);color:#04141c;transition:opacity .2s,transform .1s;
+}
+.btn:active{transform:scale(.99)}
+.btn:disabled{opacity:.6}
+.sm{
+  border:1px solid var(--ln);background:transparent;border-radius:10px;
+  padding:5px 12px;font-size:12.5px;font-weight:600;white-space:nowrap;flex-shrink:0;
+}
+.sm.primary{border-color:var(--cool);background:var(--accent-bg);color:var(--cool)}
+.sm.on{border-color:var(--ok);background:rgba(74,222,128,.14);color:var(--ok)}
+.warn{
+  background:var(--danger-bg);border:1px solid var(--hot);color:var(--tx);
+  border-radius:14px;padding:10px 12px;margin-bottom:12px;
+  display:none;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:600;
+}
+.warn.show{display:flex}
+.warn b{color:var(--hot)}
+.warn button{
+  border:1px solid var(--hot);background:transparent;color:var(--hot);
+  border-radius:9px;padding:4px 10px;font-size:12px;font-weight:700;flex-shrink:0;
+}
+.note{font-size:12px;color:var(--mut);margin:8px 0 0}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--ln)}
+.tg:first-of-type{border-top:0;padding-top:2px}
+.tg-col{display:block}
+input[type=range]{width:100%;accent-color:var(--cool);margin-top:6px}
+nav{
+  position:fixed;left:0;right:0;bottom:0;background:var(--hd);
+  border-top:1px solid var(--ln);display:flex;justify-content:center;
+  padding-bottom:env(safe-area-inset-bottom,0px);z-index:20;
+}
+nav div{display:flex;width:100%;max-width:480px}
+nav button{
+  flex:1;border:0;background:none;padding:10px 4px 9px;color:var(--mut);
+  font-size:11.5px;font-weight:500;
+}
+nav button[aria-current="true"]{color:var(--cool);font-weight:700}
+nav svg{display:block;margin:0 auto 3px}
+.toast{
+  position:fixed;left:50%;bottom:84px;transform:translateX(-50%) translateY(8px);
+  background:var(--tx);color:var(--bg);padding:9px 16px;border-radius:999px;
+  font-size:13px;font-weight:600;opacity:0;transition:opacity .25s,transform .25s;
+  pointer-events:none;z-index:30;max-width:90vw;text-align:center;
+}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <h1><span class="dot idle" id="dot"></span>CPU Master</h1>
+      <p class="sub" id="src">กำลังเชื่อมต่อเซ็นเซอร์อุปกรณ์…</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="สลับโหมดมืด/สว่าง"></button>
+  </div>
+  <div class="warn" id="warnBox" role="alert">
+    <span id="warnText"></span>
+    <button type="button" id="warnDismiss">ซ่อนเตือน</button>
+  </div>
+  <div id="v"><div class="card"><p class="lbl" style="margin:0">กำลังอ่านข้อมูลจริงจากฮาร์ดแวร์…</p></div></div>
+</div>
+<nav><div id="nav"></div></nav>
+<div class="toast" id="t" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+
+const hasNative = typeof window.AndroidBridge !== 'undefined';
+const bridge = hasNative ? window.AndroidBridge : null;
+
+function readStoreInt(key, fallback, min, max){
+  try {
+    const raw = localStorage.getItem(key);
+    if(raw !== null){
+      const n = parseInt(raw, 10);
+      if(!Number.isNaN(n) && n >= min && n <= max) return n;
+    }
+  } catch(e){}
+  return fallback;
+}
+function readStoreBool(key, fallback){
+  try {
+    const raw = localStorage.getItem(key);
+    if(raw === 'true') return true;
+    if(raw === 'false') return false;
+  } catch(e){}
+  return fallback;
+}
+function writeStore(key, val){
+  try { localStorage.setItem(key, String(val)); } catch(e){}
+}
+
+const initBatThr = (bridge && typeof bridge.getBatteryAlertThreshold === 'function')
+  ? bridge.getBatteryAlertThreshold()
+  : readStoreInt('cpumaster_bat_thr_v3', 45, 38, 55);
+const initCpuThr = (bridge && typeof bridge.getCpuAlertThreshold === 'function')
+  ? bridge.getCpuAlertThreshold()
+  : readStoreInt('cpumaster_cpu_thr_v3', 75, 55, 95);
+const initVib = (bridge && typeof bridge.isVibrateAlertEnabled === 'function')
+  ? Boolean(bridge.isVibrateAlertEnabled())
+  : readStoreBool('cpumaster_vib_v3', false);
+
+const S = {
+  tab: 'cpu',
+  mountedTab: null,
+  coreCountMounted: 0,
+  appsSig: '',
+  data: null,
+  cpuHist: [],
+  batTempHist: [],
+  batThr: Math.max(38, Math.min(55, initBatThr || 45)),
+  cpuThr: Math.max(55, Math.min(95, initCpuThr || 75)),
+  vibrateEnabled: initVib,
+  boosting: false,
+  hotStreak: 0,
+  dismissedUntilCool: false,
+  dismissedAt: 0,
+  lastAlertTs: 0
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+const fmtNum = (v, d, unit) => isNum(v) ? v.toFixed(d) + (unit || '') : '—';
+const fmtInt = (v, unit) => isNum(v) ? Math.round(v) + (unit || '') : '—';
+const pctCol = p => !isNum(p) ? 'var(--mut)' : p < 55 ? 'var(--ok)' : p < 80 ? 'var(--warm)' : 'var(--hot)';
+const batTempCol = t => !isNum(t) ? 'var(--mut)' : t < 34 ? 'var(--cool)' : t < 40 ? 'var(--ok)' : t < 44 ? 'var(--warm)' : 'var(--hot)';
+const cpuTempCol = t => !isNum(t) ? 'var(--mut)' : t < 48 ? 'var(--cool)' : t < 62 ? 'var(--ok)' : t < 74 ? 'var(--warm)' : 'var(--hot)';
+const RING_C = 320.44;
+
+let toastTimer = null;
+function toast(msg){
+  const t = $('#t');
+  if(!t) return;
+  t.textContent = String(msg || '');
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+window.addEventListener('error', function(){
+  toast('พบข้อผิดพลาดชั่วคราว กำลังกู้คืนหน้าจอ');
+});
+window.addEventListener('unhandledrejection', function(){
+  toast('ไม่สามารถอ่านข้อมูลบางส่วนได้ชั่วคราว');
+});
+
+function setTheme(mode){
+  const m = mode === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', m);
+  writeStore('cpumaster_theme', m);
+  if(bridge && typeof bridge.setThemeBars === 'function'){
+    try { bridge.setThemeBars(m === 'dark'); } catch(e){}
+  }
+  const btn = $('#themeBtn');
+  if(btn){
+    btn.innerHTML = m === 'dark'
+      ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>'
+      : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  }
+}
+
+function fmtUptime(sec){
+  if(!isNum(sec) || sec < 0) return '—';
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return d > 0 ? `${d} วัน ${h} ชม. ${m} น.` : `${h} ชม. ${m} น.`;
+}
+
+function fmtMinutes(min){
+  if(!isNum(min) || min < 0) return 'กำลังคำนวณ…';
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  return h > 0 ? `${h} ชม. ${m} น.` : `${m} นาที`;
+}
+
+function ringSvg(idPrefix){
+  return `<svg width="116" height="116" viewBox="0 0 120 120" style="flex-shrink:0">
+    <circle cx="60" cy="60" r="51" fill="none" stroke="var(--ln)" stroke-width="10"/>
+    <circle id="${idPrefix}_arc" cx="60" cy="60" r="51" fill="none" stroke="var(--ok)" stroke-width="10" stroke-linecap="round"
+      stroke-dasharray="0 ${RING_C.toFixed(1)}" transform="rotate(-90 60 60)" style="transition:stroke-dasharray .45s ease,stroke .35s"/>
+    <text id="${idPrefix}_txt" x="60" y="61" text-anchor="middle" font-size="23" font-weight="800" fill="var(--tx)">—</text>
+    <text id="${idPrefix}_sub" x="60" y="79" text-anchor="middle" font-size="11" fill="var(--mut)"></text>
+  </svg>`;
+}
+
+function updateRing(idPrefix, pct, color, txt, sub){
+  const arc = document.getElementById(idPrefix + '_arc');
+  const t = document.getElementById(idPrefix + '_txt');
+  const s = document.getElementById(idPrefix + '_sub');
+  const val = isNum(pct) ? Math.max(0, Math.min(100, pct)) : 0;
+  if(arc){
+    arc.setAttribute('stroke', color);
+    arc.setAttribute('stroke-dasharray', `${(RING_C * val / 100).toFixed(1)} ${RING_C.toFixed(1)}`);
+  }
+  if(t) t.textContent = txt;
+  if(s) s.textContent = sub;
+}
+
+function sparkSvg(idPrefix, color){
+  return `<svg id="${idPrefix}_svg" viewBox="0 0 300 64" width="100%" height="64" preserveAspectRatio="none">
+    <polygon id="${idPrefix}_fill" points="0,64 300,64" fill="${color}" fill-opacity="0.12"/>
+    <polyline id="${idPrefix}_line" points="" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function updateSpark(idPrefix, arr, mx){
+  const fill = document.getElementById(idPrefix + '_fill');
+  const line = document.getElementById(idPrefix + '_line');
+  if(!fill || !line) return;
+  if(!arr.length){
+    fill.setAttribute('points', '0,64 300,64');
+    line.setAttribute('points', '');
+    return;
+  }
+  const w = 300, h = 64;
+  const a = arr.length === 1 ? [arr[0], arr[0]] : arr;
+  const pts = a.map((v, i) => {
+    const x = (i / (a.length - 1)) * w;
+    const y = h - Math.max(2, Math.min(h - 2, (v / mx) * (h - 6) + 3));
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  line.setAttribute('points', pts);
+  fill.setAttribute('points', `0,${h} ${pts} ${w},${h}`);
+}
+
+function mountTab(tab){
+  const v = $('#v');
+  if(!v) return;
+  S.mountedTab = tab;
+  S.appsSig = '';
+  S.coreCountMounted = 0;
+
+  if(tab === 'cpu'){
+    v.innerHTML = `
+      <div class="card hero">
+        ${ringSvg('cpuRing')}
+        <div class="hero-info">
+          <div class="big" id="cpuTemp">—</div>
+          <div class="lbl" id="cpuTempLbl">อุณหภูมิเครื่อง</div>
+          <span class="badge" id="cpuThermBadge">ความร้อนระบบ: ปกติ</span>
+          <div class="lbl" style="margin-top:6px" id="cpuMeta">—</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>ระดับความร้อนเรียลไทม์</h2><b id="cpuTempSmall" style="font-size:13px">—</b></div>
+        <div class="thermo"><i id="cpuThermMark" style="left:0%"></i></div>
+        <div class="scale" id="cpuThermScale"><span>25°</span><span>40°</span><span>55°</span><span>70°</span><span>85°</span></div>
+        <p class="note" id="cpuSrcNote">แหล่งข้อมูลโหลด CPU: —</p>
+      </div>
+      <div class="card">
+        <h2>กราฟโหลด CPU ย้อนหลัง (60 วินาทีล่าสุด)</h2>
+        ${sparkSvg('cpuSpk', 'var(--cool)')}
+      </div>
+      <div class="card">
+        <h2 id="coresHead">ความถี่รายแกน</h2>
+        <div class="grid" id="coresGrid"></div>
+      </div>
+      <div class="card">
+        <h2>ข้อมูลฮาร์ดแวร์อุปกรณ์จริง</h2>
+        <div class="row"><span>รุ่นอุปกรณ์</span><b id="devModel">—</b></div>
+        <div class="row"><span>ชิปเซ็ต / Hardware</span><b id="devSoc">—</b></div>
+        <div class="row"><span>ระบบปฏิบัติการ</span><b id="devOs">—</b></div>
+        <div class="row"><span>สถาปัตยกรรม</span><b id="devAbi">—</b></div>
+        <div class="row"><span>เปิดเครื่องต่อเนื่อง</span><b id="devUp">—</b></div>
+      </div>`;
+  } else if(tab === 'bat'){
+    v.innerHTML = `
+      <div class="card hero">
+        ${ringSvg('batRing')}
+        <div class="hero-info">
+          <div class="big" style="font-size:24px" id="batEta">—</div>
+          <div class="lbl" style="margin-top:4px" id="batEtaLbl">คาดว่าใช้ได้อีก</div>
+          <span class="badge" id="batPlug">—</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>ข้อมูลแบตเตอรี่จริงจากเซ็นเซอร์</h2>
+        <div class="row"><span>อุณหภูมิแบตเตอรี่</span><b id="bTemp">—</b></div>
+        <div class="row"><span>แรงดันไฟฟ้า</span><b id="bVolt">—</b></div>
+        <div class="row"><span>กระแสไฟเรียลไทม์</span><b id="bCurr">—</b></div>
+        <div class="row"><span>กำลังไฟฟ้า</span><b id="bPow">—</b></div>
+        <div class="row"><span>ประจุคงเหลือ</span><b id="bMah">—</b></div>
+        <div class="row"><span>สุขภาพแบตเตอรี่</span><b id="bHealth">—</b></div>
+        <div class="row"><span>ชนิดแบตเตอรี่</span><b id="bTech">—</b></div>
+      </div>
+      <div class="card">
+        <h2>กราฟอุณหภูมิแบตเตอรี่เรียลไทม์</h2>
+        ${sparkSvg('batSpk', 'var(--warm)')}
+      </div>`;
+  } else if(tab === 'mem'){
+    v.innerHTML = `
+      <div class="card">
+        <h2>หน่วยความจำ RAM จริง</h2>
+        <div class="row" style="border:0;padding-top:0">
+          <b id="ramTxt">—</b>
+          <span class="lbl" id="ramAvail">—</span>
+        </div>
+        <div class="bar"><i id="ramBar" style="width:0%"></i></div>
+        <p class="note" id="ramLow" style="display:none;color:var(--hot)">ระบบแจ้งเตือนหน่วยความจำเหลือน้อย</p>
+      </div>
+      <div class="card">
+        <h2>พื้นที่เก็บข้อมูลภายในจริง</h2>
+        <div class="row" style="border:0;padding-top:0">
+          <b id="stTxt">—</b>
+          <span class="lbl" id="stAvail">—</span>
+        </div>
+        <div class="bar"><i id="stBar" style="width:0%"></i></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>แอปที่ใช้งานล่าสุด (24 ชม.)</h2>
+          <span class="lbl" id="appsCount"></span>
+        </div>
+        <div id="appsBody"></div>
+      </div>`;
+  } else if(tab === 'tool'){
+    v.innerHTML = `
+      <div class="card">
+        <h2>จัดการหน่วยความจำจริง</h2>
+        <button class="btn" type="button" id="boostBtn" data-action="boost">ล้างแคชและคืน RAM</button>
+        <p class="note">สั่งปิดโพรเซสเบื้องหลังที่ไม่จำเป็นและวัดปริมาณ RAM ที่ได้คืนจริงจากระบบ Android</p>
+      </div>
+      <div class="card">
+        <h2>ตั้งค่าการเตือนความร้อน</h2>
+        <div class="tg tg-col">
+          <div style="display:flex;justify-content:space-between">
+            <span>เตือนเมื่ออุณหภูมิแบตเตอรี่ถึง</span>
+            <b id="batThrVal">${S.batThr}°C</b>
+          </div>
+          <input type="range" id="batThrRange" min="38" max="55" value="${S.batThr}" aria-label="เกณฑ์เตือนอุณหภูมิแบตเตอรี่">
+          <p class="note" style="margin-top:4px">ค่าเริ่มต้น 45°C (เหมาะสมสำหรับตัวเครื่องและแบตเตอรี่)</p>
+        </div>
+        <div class="tg tg-col">
+          <div style="display:flex;justify-content:space-between">
+            <span>เตือนเมื่ออุณหภูมิชิป CPU ถึง</span>
+            <b id="cpuThrVal">${S.cpuThr}°C</b>
+          </div>
+          <input type="range" id="cpuThrRange" min="55" max="95" value="${S.cpuThr}" aria-label="เกณฑ์เตือนอุณหภูมิ CPU">
+          <p class="note" style="margin-top:4px">ค่าเริ่มต้น 75°C (CPU ภายในปกติทำงานที่ 40–68°C จึงไม่เตือนหลอกตอนเปิดแอป)</p>
+        </div>
+        <div class="tg">
+          <div>
+            <div>สั่นเตือนเมื่อร้อนเกินกำหนด</div>
+            <div class="lbl">ค่าเริ่มต้นปิดไว้เพื่อไม่ให้รบกวน</div>
+          </div>
+          <button class="sm ${S.vibrateEnabled ? 'on' : ''}" type="button" id="vibToggle" data-action="toggle-vib">${S.vibrateEnabled ? 'เปิดอยู่' : 'ปิดอยู่'}</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>ตั้งค่าระบบและสิทธิ์</h2>
+        <div class="tg">
+          <div>
+            <div>โหมดประหยัดแบตเตอรี่ของเครื่อง</div>
+            <div class="lbl">สถานะปัจจุบัน: <b id="psState">—</b></div>
+          </div>
+          <button class="sm primary" type="button" data-action="power-save">ตั้งค่าระบบ</button>
+        </div>
+        <div class="tg">
+          <div>
+            <div>สิทธิ์อ่านรายการแอป (Usage Access)</div>
+            <div class="lbl">สถานะ: <b id="permState">—</b></div>
+          </div>
+          <button class="sm" type="button" data-action="usage-perm">จัดการสิทธิ์</button>
+        </div>
+        <p class="note" id="verNote">CPU Master</p>
+      </div>`;
+
+    const br = document.getElementById('batThrRange');
+    if(br) br.addEventListener('input', e => updateBatThr(parseInt(e.target.value, 10)));
+    const cr = document.getElementById('cpuThrRange');
+    if(cr) cr.addEventListener('input', e => updateCpuThr(parseInt(e.target.value, 10)));
+  }
+}
+
+function updateUI(d){
+  if(!d || typeof d !== 'object') return;
+  if(S.mountedTab !== S.tab) mountTab(S.tab);
+
+  const c = d.cpu || {};
+  const b = d.battery || {};
+  const m = d.memory || {};
+  const st = d.storage || {};
+  const apps = d.apps || {permissionGranted: false, items: []};
+  const dev = d.device || {};
+
+  const srcEl = $('#src');
+  if(srcEl && (dev.brand || dev.model)){
+    srcEl.textContent = `${dev.brand || ''} ${dev.model || ''}`.trim() + ' • ข้อมูลจริงเรียลไทม์';
+  }
+
+  const usingCpuTemp = isNum(c.tempC);
+  const effectiveTemp = usingCpuTemp ? c.tempC : (isNum(b.tempC) ? b.tempC : null);
+  const activeThr = usingCpuTemp ? S.cpuThr : S.batThr;
+  const activeSensorName = usingCpuTemp ? 'CPU' : 'แบตเตอรี่';
+  const thermalSevere = isNum(c.thermalStatusCode) && c.thermalStatusCode >= 3;
+  const overLimit = (isNum(effectiveTemp) && effectiveTemp >= activeThr) || thermalSevere;
+
+  if(overLimit){
+    S.hotStreak++;
+  } else {
+    S.hotStreak = 0;
+    if(isNum(effectiveTemp) && effectiveTemp <= activeThr - 2){
+      S.dismissedUntilCool = false;
+    }
+  }
+
+  if(S.dismissedUntilCool && Date.now() - S.dismissedAt > 300000){
+    S.dismissedUntilCool = false;
+  }
+
+  const showWarn = S.hotStreak >= 3 && !S.dismissedUntilCool;
+  const dot = $('#dot');
+  if(dot){
+    if(showWarn) dot.className = 'dot hot';
+    else if(overLimit || (isNum(effectiveTemp) && effectiveTemp >= activeThr - 6)) dot.className = 'dot warm';
+    else dot.className = 'dot';
+  }
+
+  const warnBox = $('#warnBox');
+  const warnText = $('#warnText');
+  if(warnBox && warnText){
+    if(showWarn){
+      const msg = isNum(effectiveTemp)
+        ? `อุณหภูมิ${activeSensorName} <b>${effectiveTemp.toFixed(1)}°C</b> เกินเกณฑ์เตือน (${activeThr}°C)`
+        : `ระบบแจ้งสถานะความร้อน: <b>${esc(c.thermalStatusText || 'สูง')}</b>`;
+      warnText.innerHTML = msg;
+      warnBox.classList.add('show');
+      if(S.vibrateEnabled && bridge && typeof bridge.vibrateAlert === 'function' && Date.now() - S.lastAlertTs > 60000){
+        S.lastAlertTs = Date.now();
+        try { bridge.vibrateAlert(); } catch(e){}
+      }
+    } else {
+      warnBox.classList.remove('show');
+    }
+  }
+
+  if(S.tab === 'cpu'){
+    const usage = isNum(c.usagePct) ? c.usagePct : null;
+    updateRing('cpuRing', usage || 0, pctCol(usage), usage !== null ? Math.round(usage) + '%' : '—', 'โหลด CPU');
+
+    const tc = usingCpuTemp ? cpuTempCol(effectiveTemp) : batTempCol(effectiveTemp);
+    const tEl = document.getElementById('cpuTemp');
+    if(tEl){ tEl.textContent = fmtNum(effectiveTemp, 1, '°C'); tEl.style.color = tc; }
+    const tLbl = document.getElementById('cpuTempLbl');
+    if(tLbl) tLbl.textContent = usingCpuTemp ? 'อุณหภูมิชิป CPU จริง' : 'อุณหภูมิเครื่อง (เซ็นเซอร์แบต)';
+    const badge = document.getElementById('cpuThermBadge');
+    if(badge){ badge.textContent = `ความร้อนระบบ: ${c.thermalStatusText || 'ปกติ'}`; badge.style.color = tc; }
+    const meta = document.getElementById('cpuMeta');
+    const coreCount = isNum(c.coreCount) ? c.coreCount : (Array.isArray(c.cores) ? c.cores.length : 0);
+    if(meta) meta.textContent = `${coreCount || '—'} แกน • ${isNum(c.avgGhz) ? c.avgGhz.toFixed(2) + ' GHz เฉลี่ย' : 'ระบบจำกัดสิทธิ์อ่านความถี่'}`;
+
+    const ts = document.getElementById('cpuTempSmall');
+    if(ts){ ts.textContent = fmtNum(effectiveTemp, 1, '°C'); ts.style.color = tc; }
+    const minT = 25, maxT = usingCpuTemp ? 85 : 50;
+    const mark = document.getElementById('cpuThermMark');
+    if(mark){
+      const pos = isNum(effectiveTemp) ? Math.max(0, Math.min(100, (effectiveTemp - minT) / (maxT - minT) * 100)) : 0;
+      mark.style.left = pos.toFixed(1) + '%';
+    }
+    const scale = document.getElementById('cpuThermScale');
+    if(scale){
+      scale.innerHTML = usingCpuTemp
+        ? '<span>25°</span><span>40°</span><span>55°</span><span>70°</span><span>85°</span>'
+        : '<span>25°</span><span>31°</span><span>37°</span><span>43°</span><span>50°</span>';
+    }
+    const srcNote = document.getElementById('cpuSrcNote');
+    if(srcNote) srcNote.textContent = `แหล่งข้อมูลโหลด CPU: ${c.usageSource || '—'}`;
+
+    updateSpark('cpuSpk', S.cpuHist, 100);
+
+    const cores = Array.isArray(c.cores) ? c.cores : [];
+    const ch = document.getElementById('coresHead');
+    if(ch) ch.textContent = `ความถี่รายแกนจริง (${cores.length || coreCount} Cores)`;
+    const cg = document.getElementById('coresGrid');
+    if(cg && cores.length){
+      if(S.coreCountMounted !== cores.length){
+        S.coreCountMounted = cores.length;
+        cg.innerHTML = cores.map((core, i) => `
+          <div class="core">
+            <div class="core-top">
+              <span class="lbl">แกน ${isNum(core.index) ? core.index : i + 1}</span>
+              <b id="coreF_${i}">—</b>
+            </div>
+            <div class="bar"><i id="coreB_${i}" style="width:0%"></i></div>
+          </div>
+        `).join('');
+      }
+      cores.forEach((core, i) => {
+        const fe = document.getElementById('coreF_' + i);
+        const be = document.getElementById('coreB_' + i);
+        if(fe){
+          fe.textContent = core.readable && isNum(core.curMhz)
+            ? `${Math.round(core.curMhz)} MHz`
+            : (core.online === false ? 'พักงาน' : 'จำกัดสิทธิ์');
+        }
+        if(be){
+          const p = core.readable && isNum(core.usagePct) ? Math.max(3, Math.min(100, core.usagePct)) : 0;
+          be.style.width = p.toFixed(1) + '%';
+          be.style.background = p > 0 ? pctCol(p) : 'transparent';
+        }
+      });
+    }
+
+    const dm = document.getElementById('devModel');
+    if(dm) dm.textContent = `${dev.brand || ''} ${dev.model || ''}`.trim() || '—';
+    const ds = document.getElementById('devSoc');
+    if(ds) ds.textContent = dev.soc || '—';
+    const dos = document.getElementById('devOs');
+    if(dos) dos.textContent = dev.androidVersion ? `Android ${dev.androidVersion} (API ${dev.sdkInt || '—'})` : '—';
+    const da = document.getElementById('devAbi');
+    if(da) da.textContent = dev.abi || '—';
+    const du = document.getElementById('devUp');
+    if(du) du.textContent = fmtUptime(dev.uptimeSec);
+  } else if(S.tab === 'bat'){
+    const lvl = isNum(b.levelPct) ? b.levelPct : 0;
+    const bcol = lvl > 40 ? 'var(--ok)' : lvl > 20 ? 'var(--warm)' : 'var(--hot)';
+    updateRing('batRing', lvl, bcol, fmtInt(b.levelPct, '%'), b.isCharging ? 'กำลังชาร์จ' : 'ใช้แบต');
+
+    const eta = document.getElementById('batEta');
+    if(eta) eta.textContent = isNum(b.estMinutes) ? fmtMinutes(b.estMinutes) : (b.isCharging ? 'กำลังชาร์จ' : '—');
+    const elbl = document.getElementById('batEtaLbl');
+    if(elbl) elbl.textContent = b.isCharging ? 'เวลาประมาณจนเต็ม' : 'คาดว่าใช้ได้อีก';
+    const plug = document.getElementById('batPlug');
+    if(plug){ plug.textContent = b.plugText || '—'; plug.style.color = bcol; }
+
+    const bt = document.getElementById('bTemp');
+    if(bt){ bt.textContent = fmtNum(b.tempC, 1, '°C'); bt.style.color = batTempCol(b.tempC); }
+    const bv = document.getElementById('bVolt');
+    if(bv) bv.textContent = fmtNum(b.voltageV, 2, ' V');
+    const bc = document.getElementById('bCurr');
+    if(bc){
+      bc.textContent = isNum(b.currentMa) ? `${b.currentMa > 0 ? '+' : ''}${Math.round(b.currentMa)} mA` : '—';
+    }
+    const bp = document.getElementById('bPow');
+    if(bp) bp.textContent = fmtNum(b.powerW, 2, ' W');
+    const bm = document.getElementById('bMah');
+    if(bm) bm.textContent = fmtInt(b.remainingMah, ' mAh');
+    const bh = document.getElementById('bHealth');
+    if(bh){ bh.textContent = b.healthText || '—'; bh.style.color = b.healthGood ? 'var(--ok)' : 'var(--warm)'; }
+    const btech = document.getElementById('bTech');
+    if(btech) btech.textContent = b.technology || '—';
+
+    updateSpark('batSpk', S.batTempHist, 30);
+  } else if(S.tab === 'mem'){
+    const rt = document.getElementById('ramTxt');
+    const ra = document.getElementById('ramAvail');
+    const rb = document.getElementById('ramBar');
+    const rl = document.getElementById('ramLow');
+    if(rt) rt.textContent = `ใช้ไป ${fmtNum(m.usedGb, 2)} / ${fmtNum(m.totalGb, 2)} GB`;
+    if(ra) ra.textContent = `ว่าง ${fmtNum(m.availGb, 2)} GB (${fmtInt(m.usedPct, '%')})`;
+    if(rb){
+      const p = isNum(m.usedPct) ? Math.max(2, Math.min(100, m.usedPct)) : 0;
+      rb.style.width = p + '%';
+      rb.style.background = pctCol(m.usedPct);
+    }
+    if(rl) rl.style.display = m.lowMemory ? 'block' : 'none';
+
+    const stt = document.getElementById('stTxt');
+    const sta = document.getElementById('stAvail');
+    const stb = document.getElementById('stBar');
+    if(stt) stt.textContent = `ใช้ไป ${fmtNum(st.usedGb, 1)} / ${fmtNum(st.totalGb, 1)} GB`;
+    if(sta) sta.textContent = `ว่าง ${fmtNum(st.availGb, 1)} GB (${fmtInt(st.usedPct, '%')})`;
+    if(stb){
+      const p = isNum(st.usedPct) ? Math.max(2, Math.min(100, st.usedPct)) : 0;
+      stb.style.width = p + '%';
+      stb.style.background = pctCol(st.usedPct);
+    }
+
+    const items = Array.isArray(apps.items) ? apps.items : [];
+    const ac = document.getElementById('appsCount');
+    if(ac) ac.textContent = apps.permissionGranted ? `${items.length} แอป` : '';
+
+    const sig = apps.permissionGranted
+      ? 'OK|' + items.map(a => `${a.packageName}:${a.foregroundMin}:${a.lastUsedAgoMin}`).join(',')
+      : 'NO';
+    if(S.appsSig !== sig){
+      S.appsSig = sig;
+      const body = document.getElementById('appsBody');
+      if(body){
+        if(!apps.permissionGranted){
+          body.innerHTML = `<p class="lbl" style="margin:0 0 10px">Android ต้องได้รับอนุญาตสิทธิ์ "เข้าถึงการใช้งานแอป" (Usage Access) เพื่ออ่านรายชื่อแอปจริงบนเครื่อง</p>
+            <button class="btn" type="button" data-action="usage-perm">อนุญาตสิทธิ์ดูรายการแอปจริง</button>`;
+        } else if(!items.length){
+          body.innerHTML = '<p class="lbl" style="margin:0">ยังไม่พบประวัติการใช้งานแอปใน 24 ชั่วโมงที่ผ่านมา</p>';
+        } else {
+          body.innerHTML = items.map(a => `
+            <div class="row">
+              <div style="min-width:0;flex:1">
+                <b>${esc(a.name)}</b>
+                <div class="lbl">ใช้งานวันนี้ ${fmtNum(a.foregroundMin, 1)} นาที • ล่าสุด ${a.lastUsedAgoMin === 0 ? 'เมื่อสักครู่' : fmtInt(a.lastUsedAgoMin, ' นาทีที่แล้ว')}</div>
+              </div>
+              <button class="sm" type="button" data-action="manage-app" data-pkg="${esc(a.packageName)}">จัดการแอป</button>
+            </div>`).join('');
+        }
+      }
+    }
+  } else if(S.tab === 'tool'){
+    const bb = document.getElementById('boostBtn');
+    if(bb){
+      bb.disabled = S.boosting;
+      bb.textContent = S.boosting ? 'กำลังล้างหน่วยความจำ…' : 'ล้างแคชและคืน RAM';
+    }
+    const ps = document.getElementById('psState');
+    if(ps) ps.textContent = dev.powerSaveMode ? 'เปิดอยู่' : 'ปิดอยู่';
+    const pm = document.getElementById('permState');
+    if(pm) pm.textContent = apps.permissionGranted ? 'อนุญาตแล้ว' : 'ยังไม่ได้อนุญาต';
+    const vt = document.getElementById('vibToggle');
+    if(vt){
+      vt.textContent = S.vibrateEnabled ? 'เปิดอยู่' : 'ปิดอยู่';
+      vt.classList.toggle('on', S.vibrateEnabled);
+    }
+    const vn = document.getElementById('verNote');
+    if(vn){
+      vn.textContent = `CPU Master • เวอร์ชัน ${dev.appVersion || '3.0 UI'} • สถานะการเชื่อมต่อ: ปกติ`;
+    }
+  }
+}
+
+window.onNativeTelemetry = function(d){
+  if(!d || typeof d !== 'object') return;
+  S.data = d;
+  if(d.cpu && isNum(d.cpu.usagePct)){
+    S.cpuHist.push(d.cpu.usagePct);
+    if(S.cpuHist.length > 60) S.cpuHist.shift();
+  }
+  if(d.battery && isNum(d.battery.tempC)){
+    S.batTempHist.push(Math.max(0, d.battery.tempC - 20));
+    if(S.batTempHist.length > 60) S.batTempHist.shift();
+  }
+  updateUI(d);
+};
+
+window.onBoostComplete = function(r){
+  S.boosting = false;
+  const bb = document.getElementById('boostBtn');
+  if(bb){ bb.disabled = false; bb.textContent = 'ล้างแคชและคืน RAM'; }
+  if(r && isNum(r.freedMb) && r.freedMb > 0){
+    toast(`คืน RAM จริง ${r.freedMb} MB (ว่าง ${fmtNum(r.availGbAfter, 2)} GB)`);
+  } else {
+    toast(`ตรวจสอบแล้ว ${r && isNum(r.attemptedApps) ? r.attemptedApps : 0} แอป • ระบบจัดการ RAM เหมาะสมแล้ว`);
+  }
+};
+
+function updateBatThr(val){
+  if(!isNum(val)) return;
+  S.batThr = Math.max(38, Math.min(55, val));
+  writeStore('cpumaster_bat_thr_v3', S.batThr);
+  const el = document.getElementById('batThrVal');
+  if(el) el.textContent = S.batThr + '°C';
+  if(bridge){
+    try {
+      if(typeof bridge.setBatteryAlertThreshold === 'function') bridge.setBatteryAlertThreshold(S.batThr);
+      else if(typeof bridge.setAlertThreshold === 'function') bridge.setAlertThreshold(S.batThr);
+    } catch(e){}
+  }
+}
+
+function updateCpuThr(val){
+  if(!isNum(val)) return;
+  S.cpuThr = Math.max(55, Math.min(95, val));
+  writeStore('cpumaster_cpu_thr_v3', S.cpuThr);
+  const el = document.getElementById('cpuThrVal');
+  if(el) el.textContent = S.cpuThr + '°C';
+  if(bridge && typeof bridge.setCpuAlertThreshold === 'function'){
+    try { bridge.setCpuAlertThreshold(S.cpuThr); } catch(e){}
+  }
+}
+
+function doBoost(){
+  if(!bridge || S.boosting) return;
+  S.boosting = true;
+  const bb = document.getElementById('boostBtn');
+  if(bb){ bb.disabled = true; bb.textContent = 'กำลังล้างหน่วยความจำ…'; }
+
+  if(typeof bridge.boostMemoryAsync === 'function'){
+    try { bridge.boostMemoryAsync(); } catch(e){ window.onBoostComplete({freedMb:0,attemptedApps:0}); }
+  } else {
+    setTimeout(() => {
+      try {
+        const res = JSON.parse(bridge.boostMemory());
+        window.onBoostComplete(res);
+      } catch(e){
+        window.onBoostComplete({freedMb:0,attemptedApps:0});
+      }
+    }, 180);
+  }
+}
+
+document.addEventListener('click', function(e){
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  if(btn.id === 'themeBtn'){
+    setTheme((document.documentElement.getAttribute('data-theme') || 'dark') === 'dark' ? 'light' : 'dark');
+    return;
+  }
+  if(btn.id === 'warnDismiss'){
+    S.dismissedUntilCool = true;
+    S.dismissedAt = Date.now();
+    const wb = $('#warnBox');
+    if(wb) wb.classList.remove('show');
+    return;
+  }
+  const tab = btn.getAttribute('data-tab');
+  if(tab){
+    S.tab = tab;
+    renderNav();
+    mountTab(tab);
+    if(S.data) updateUI(S.data);
+    window.scrollTo(0, 0);
+    return;
+  }
+  const act = btn.getAttribute('data-action');
+  if(!act) return;
+  if(act === 'boost') doBoost();
+  else if(act === 'toggle-vib'){
+    S.vibrateEnabled = !S.vibrateEnabled;
+    writeStore('cpumaster_vib_v3', S.vibrateEnabled);
+    if(bridge && typeof bridge.setVibrateAlertEnabled === 'function'){
+      try { bridge.setVibrateAlertEnabled(S.vibrateEnabled); } catch(e){}
+    }
+    toast(S.vibrateEnabled ? 'เปิดการสั่นเตือนความร้อนแล้ว' : 'ปิดการสั่นเตือนความร้อนแล้ว');
+    if(S.data) updateUI(S.data);
+  } else if(act === 'usage-perm' && bridge){
+    try { bridge.openUsageAccessSettings(); } catch(e){ toast('เปิดหน้าตั้งค่าไม่ได้บนรุ่นนี้'); }
+  } else if(act === 'power-save' && bridge){
+    try { bridge.openBatterySaverSettings(); } catch(e){ toast('เปิดหน้าตั้งค่าไม่ได้บนรุ่นนี้'); }
+  } else if(act === 'manage-app' && bridge){
+    const pkg = btn.getAttribute('data-pkg') || '';
+    if(pkg) try { bridge.openAppDetails(pkg); } catch(e){}
+  }
+});
+
+const ic = {
+  cpu:'M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2M7 7h10v10H7z',
+  bat:'M5 8h12v8H5zM17 10.5h2v3h-2',
+  mem:'M4 7h16v10H4zM8 7v10M12 7v10M16 7v10',
+  tool:'M12 3l2.2 5.2 5.6.8-4.1 3.9 1 5.6-4.7-2.6-4.7 2.6 1-5.6-4.1-3.9 5.6-.8z'
+};
+const tabs = [['cpu','CPU'],['bat','แบตเตอรี่'],['mem','หน่วยความจำ'],['tool','เครื่องมือ']];
+function renderNav(){
+  $('#nav').innerHTML = tabs.map(([k, n]) => `
+    <button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="true"' : ''}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">
+        <path d="${ic[k]}"/>
+      </svg>${n}
+    </button>`).join('');
+}
+
+let savedTheme = 'dark';
+try { savedTheme = localStorage.getItem('cpumaster_theme') || 'dark'; } catch(e){}
+setTheme(savedTheme);
+renderNav();
+
+if(bridge && typeof bridge.getSnapshot === 'function'){
+  try {
+    const raw = bridge.getSnapshot();
+    const snap = JSON.parse(raw);
+    if(snap && snap.device) window.onNativeTelemetry(snap);
+  } catch(e){}
+} else {
+  $('#src').textContent = 'โหมดเบราว์เซอร์ • ต้องติดตั้งเป็นแอป APK';
+  $('#v').innerHTML = '<div class="card"><h2>โหมดเบราว์เซอร์</h2><p class="lbl" style="margin:0">ไฟล์นี้เชื่อมกับ Android Native Bridge เพื่ออ่านค่าฮาร์ดแวร์จริงแบบเรียลไทม์ กรุณาติดตั้งผ่านไฟล์ APK บนมือถือ Android ครับ</p></div>';
+}
+})();
+</script>
+</body>
+</html>
